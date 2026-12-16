@@ -1,0 +1,83 @@
+/* Functional controls and honest, source-aware match states. */
+.search-panel {
+	position: relative;
+}
+.search-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.search-input-wrap {
+	flex: 1;
+	min-width: 0;
+}
+.filter-popover {
+	position: absolute;
+	right: 14px;
+	top: 53px;
+	z-index: 5;
+	width: min(300px, calc(100% - 28px));
+	padding: 12px;
+	background: #fff;
+	border: 1px solid #e4ebe7;
+	border-radius: 9px;
+	box-shadow: 0 10px 28px #21392d18;
+}
+.filter-popover > b {
+	display: block;
+	color: #6f817e;
+	font-size: 9px;
+	margin-bottom: 8px;
+}
+.filter-popover > div {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px;
+}
+.filter-option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 5px;
+	padding: 7px;
+	border: 0;
+	border-radius: 5px;
+	background: #fff;
+	text-align: left;
+	color: #71817e;
+	font-size: 8px;
+}
+.filter-option:hover,
+.filter-option.selected {
+	background: #f0f6f2;
+	color: #277453;
+}
+.lead-fit .fit-pending {
+	font:
+		600 10px "DM Sans",
+		sans-serif;
+	color: #a07a45;
+	margin: 6px 0;
+}
+.lead-fit .fit-label {
+	display: block;
+}
+.form-grid label.check-field {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 7px;
+	min-height: 35px;
+	padding: 5px 8px;
+	border: 1px solid #e7eeea;
+	border-radius: 7px;
+	background: #fbfcfb;
+	color: #637773;
+	font-size: 8px;
+}
+.check-field input {
+	accent-color: #297a59;
+	width: 13px;
+	height: 13px;
+	margin: 0;
+}
