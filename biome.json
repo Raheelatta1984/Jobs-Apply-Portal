@@ -6,6 +6,12 @@
 			"preset": "recommended",
 			"correctness": {
 				"noUnusedImports": "error"
+			},
+			"complexity": {
+				"noImportantStyles": "off"
+			},
+			"style": {
+				"noDescendingSpecificity": "off"
 			}
 		}
 	},

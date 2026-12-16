@@ -9,6 +9,8 @@ Pathway is a Next.js (App Router) job-search portal prototype, built for candida
 - Download/copy a draft and manually mark an application as applied. No application is emailed or submitted automatically.
 - A strict green-flag empty state. Seeded schools are research leads only: this repository does not claim that a role is open, an employer is accredited, an international applicant is eligible, remote interviews are offered, or any email address is correct.
 - Official careers and public LinkedIn job-search links. The app does not scrape LinkedIn, harvest personal contact details, or guess email addresses.
+- Four complete, persisted visual themes — Aurora, Daylight, Atelier and Terminal — with a no-flash boot script and an in-app appearance switcher.
+- Agentic mission-control surface with a transparent discover → verify → tailor → human-review pipeline, plus a keyboard command palette.
 - Responsive dashboard, accessibility affordances, and baseline HTTP security headers.
 - Supabase SQL migration for private profile, employer/evidence/contact/opportunity, CV-version, application, preference, and private resume-storage data.
 
@@ -24,7 +26,20 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The app uses Supabase’s read-only directory RPC when the supplied public URL/key are configured; without them, it falls back to the bundled New Zealand lead list.
+Open http://localhost:3000. The app uses Supabase’s read-only directory RPC when the supplied public URL/key are configured; without them, it falls back to the bundled New Zealand lead list. For iframe-based preview environments, start with `ALLOW_PREVIEW_FRAME=1 npm run dev`; this relaxes only the frame-ancestor policy for `*.e2b.app`.
+
+## Visual system and themes
+
+The portal is driven by CSS custom properties rather than per-component colour literals. `app/globals.css` contains the four theme token sets, application shell, theme switcher and command palette; `app/portal.css` contains the mission-control, search, lead, rail and modal surfaces.
+
+- **Aurora** — midnight glass with violet/cyan mesh glows; the default dark environment.
+- **Daylight** — crisp white precision with cobalt and teal.
+- **Atelier** — warm editorial paper, serif display type and terracotta accents.
+- **Terminal** — phosphor-green operator mode with monospace type, scanlines and square geometry.
+
+A validated theme is applied before first paint, defaults to the visitor’s colour-scheme preference, and is saved in `localStorage`. Use the appearance menu in the top bar, `Ctrl/⌘ + Shift + L` to cycle, or the command palette. `Ctrl/⌘ + K` opens the command palette; arrow keys and Enter navigate and run an action.
+
+The “agentic” workspace is a transparent workflow preview: it shows the current pipeline state and available next actions, but does not claim autonomous reasoning, scrape sources, send email, or bypass human review.
 
 ## Supabase schema setup
 
