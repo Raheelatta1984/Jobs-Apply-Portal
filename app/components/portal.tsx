@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	ArrowRight,
 	ArrowUpRight,
 	BadgeCheck,
 	Bell,
 	BookOpen,
+	Bot,
 	BriefcaseBusiness,
 	Building2,
 	Check,
@@ -15,6 +16,8 @@ import {
 	ChevronRight,
 	CircleHelp,
 	ClipboardCheck,
+	Command,
+	Cpu,
 	Download,
 	FileText,
 	Globe2,
@@ -25,6 +28,9 @@ import {
 	MapPin,
 	Menu,
 	MessageSquareText,
+	Palette,
+	Play,
+	Radio,
 	Search,
 	Send,
 	ShieldCheck,
@@ -32,10 +38,14 @@ import {
 	Sparkles,
 	Target,
 	UploadCloud,
+	Workflow,
 	X,
 } from "lucide-react";
 import { directoryClient } from "../lib/supabase";
 import { schools } from "../lib/schools";
+import CommandPalette, { type CommandAction } from "./command-palette";
+import { useTheme } from "./theme-provider";
+import ThemeSwitcher from "./theme-switcher";
 
 type Lead = (typeof schools)[number];
 type DirectoryEntry = {
@@ -130,6 +140,9 @@ export default function Portal() {
 	const [role, setRole] = useState("Primary teacher");
 	const [mobileNav, setMobileNav] = useState(false);
 	const [notice, setNotice] = useState("");
+	const [commandOpen, setCommandOpen] = useState(false);
+	const searchInputRef = useRef<HTMLInputElement>(null);
+	const { themeMeta, cycleTheme } = useTheme();
 
 	useEffect(() => {
 		// Load browser-only demo state after hydration to avoid a server/client markup mismatch.
@@ -167,6 +180,24 @@ export default function Portal() {
 		return () => {
 			active = false;
 		};
+	}, []);
+
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+				event.preventDefault();
+				setCommandOpen((open) => !open);
+			}
+			if (event.key === "Escape") {
+				setCommandOpen(false);
+				setShowFilters(false);
+				setMobileNav(false);
+				setProfileOpen(false);
+				setDraftLead(null);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
 	const directoryCount = directoryRecords?.length ?? schools.length;
@@ -272,12 +303,154 @@ export default function Portal() {
 		}
 		window.setTimeout(() => setNotice(""), 4000);
 	}
+	function notify(message: string) {
+		setNotice(message);
+		window.setTimeout(() => setNotice(""), 4000);
+	}
+	function goToLeads(tab: Tab) {
+		setActiveTab(tab);
+		window.setTimeout(
+			() =>
+				document
+					.getElementById("leads")
+					?.scrollIntoView({ behavior: "smooth", block: "start" }),
+			0,
+		);
+	}
 	function markApplied(lead: Lead) {
 		if (!applied.includes(lead.id)) setIds("applied", [...applied, lead.id]);
 		setDraftLead(null);
-		setNotice("Marked as applied on this device. No email was sent.");
-		window.setTimeout(() => setNotice(""), 4000);
+		notify("Marked as applied on this device. No email was sent.");
 	}
+	const commandActions: CommandAction[] = [
+		{
+			id: "discover",
+			label: "Browse all research leads",
+			detail: `${directoryCount} New Zealand school leads ready to explore`,
+			keywords: "discover roles schools search opportunities",
+			icon: Search,
+			run: () => goToLeads("All leads"),
+		},
+		{
+			id: "focus-search",
+			label: "Focus opportunity search",
+			detail: "Jump directly to the lead search field",
+			keywords: "search input query find",
+			icon: Command,
+			run: () => {
+				setActiveTab("All leads");
+				window.setTimeout(() => searchInputRef.current?.focus(), 0);
+			},
+		},
+		{
+			id: "profile",
+			label: "Complete candidate profile",
+			detail: "Add experience to tailor application drafts",
+			keywords: "profile cv experience qualifications",
+			icon: FileText,
+			run: () => setProfileOpen(true),
+		},
+		{
+			id: "green-flags",
+			label: "Open green flag checks",
+			detail: `${greenFlagCount} leads currently pass every evidence gate`,
+			keywords: "verify evidence vacancy visa contact",
+			icon: BadgeCheck,
+			run: () => goToLeads("Green flags"),
+		},
+		{
+			id: "saved",
+			label: "View saved leads",
+			detail: `${saved.length} leads saved on this device`,
+			keywords: "saved bookmarks shortlist",
+			icon: Heart,
+			run: () => goToLeads("Saved"),
+		},
+		{
+			id: "tracker",
+			label: "Open application tracker",
+			detail: `${applied.length} applications manually tracked`,
+			keywords: "applied tracker applications status",
+			icon: Send,
+			run: () => goToLeads("Applied"),
+		},
+		{
+			id: "appearance",
+			label: `Cycle appearance · ${themeMeta.name}`,
+			detail: "Aurora, Daylight, Atelier and Terminal",
+			keywords: "theme color dark light appearance terminal",
+			icon: Palette,
+			run: () => {
+				cycleTheme();
+				notify("Workspace appearance updated and saved to this browser.");
+			},
+		},
+		{
+			id: "verification",
+			label: "Review verification standard",
+			detail: "Live vacancy, visa, source and public-contact checks",
+			keywords: "verify green flag evidence checklist",
+			icon: ShieldCheck,
+			run: () =>
+				notify(
+					"A green flag requires current vacancy, official source, international eligibility, visa support and contact evidence.",
+				),
+		},
+		{
+			id: "visa",
+			label: "Open official visa guidance",
+			detail: "Immigration New Zealand in a new tab",
+			keywords: "visa immigration eligibility registration",
+			icon: Globe2,
+			run: () =>
+				window.open(
+					"https://www.immigration.govt.nz/",
+					"_blank",
+					"noopener,noreferrer",
+				),
+		},
+		{
+			id: "privacy",
+			label: "Review privacy posture",
+			detail: "Local profile, no uploads, no automatic outreach",
+			keywords: "privacy local data security uploads",
+			icon: Cpu,
+			run: () =>
+				notify(
+					"Your profile stays in this browser in the demo. No CV uploads, emails or autonomous applications are sent.",
+				),
+		},
+	];
+	const pipelineSteps = [
+		{
+			icon: Search,
+			label: "Discover",
+			value: `${directoryCount} leads`,
+			detail: "NZ directory indexed",
+			complete: true,
+		},
+		{
+			icon: ShieldCheck,
+			label: "Verify",
+			value: `${greenFlagCount} green flags`,
+			detail: "Evidence gates active",
+			complete: greenFlagCount > 0,
+		},
+		{
+			icon: Sparkles,
+			label: "Tailor",
+			value: profile.summary.trim() ? "Profile ready" : "Add experience",
+			detail: "Candidate-supplied context",
+			complete: Boolean(profile.summary.trim()),
+		},
+		{
+			icon: ClipboardCheck,
+			label: "Human review",
+			value: `${applied.length} tracked`,
+			detail: "Approval before sending",
+			complete: applied.length > 0,
+		},
+	];
 	return (
 		<main className="app-shell">
 			<aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
@@ -419,6 +592,15 @@ export default function Portal() {
 				</div>
 			</aside>
 
+			{mobileNav && (
+				<button
+					type="button"
+					className="mobile-scrim"
+					aria-label="Close navigation"
+					onClick={() => setMobileNav(false)}
+				/>
+			)}
+
 			<section className="main-column" id="home">
 				<header className="topbar">
 					<button
@@ -436,6 +618,16 @@ export default function Portal() {
 						<span className="privacy-pill">
 							<ShieldCheck size={14} /> Local-only profile
 						</span>
+						<ThemeSwitcher />
+						<button
+							type="button"
+							className="command-trigger"
+							aria-label="Open command palette"
+							aria-keyshortcuts="Meta+K Control+K"
+							onClick={() => setCommandOpen(true)}
+						>
+							<Command size={14} /> <span>Command</span> <kbd>⌘ K</kbd>
+						</button>
 						<button
 							type="button"
 							className="icon-button notification"
@@ -490,11 +682,85 @@ export default function Portal() {
 						</button>
 					</section>
 
+					<section className="agent-mission" aria-labelledby="agent-mission-title">
+						<div className="agent-mission-copy">
+							<div className="agent-kicker">
+								<span className="agent-live-dot" aria-hidden="true" />
+								<Workflow size={12} /> AGENTIC WORKSPACE
+								<span className="agent-build">MISSION CONTROL v2.0</span>
+								<span className="agent-theme-chip">{themeMeta.name} theme</span>
+							</div>
+							<h2 id="agent-mission-title">Your search, orchestrated.</h2>
+							<p>
+								Pathway turns a complex international job search into a transparent
+								four-stage mission: discover leads, verify evidence, tailor a draft,
+								and keep a human in the loop before anything is sent.
+							</p>
+							<div className="mission-actions">
+								<button
+									type="button"
+									className="primary-button"
+									onClick={() => setProfileOpen(true)}
+								>
+									<Play size={14} /> Start guided run <ArrowRight size={14} />
+								</button>
+								<button
+									type="button"
+									className="ghost-button"
+									onClick={() => setCommandOpen(true)}
+								>
+									<Command size={14} /> Open command bar <kbd>⌘ K</kbd>
+								</button>
+							</div>
+						</div>
+						<div className="agent-orbit" aria-hidden="true">
+							<span className="orbit-ring" />
+							<span className="orbit-ring orbit-ring-secondary" />
+							<span className="orbit-core">
+								<Cpu size={30} />
+							</span>
+							<span className="orbit-node one">
+								<i /> Discover
+							</span>
+							<span className="orbit-node two">
+								<i /> Verify
+							</span>
+							<span className="orbit-node three">
+								<i /> Human review
+							</span>
+							<span className="orbit-caption">
+								<Radio size={10} /> plan only
+							</span>
+						</div>
+						<div className="mission-metrics">
+							{pipelineSteps.map((step, index) => {
+								const Icon = step.icon;
+								return (
+								<div
+									className={`pipeline-step ${step.complete ? "is-complete" : "is-active"}`}
+									key={step.label}
+									title={`Step ${index + 1}: ${step.value}`}
+								>
+										<span className="pipeline-icon">
+											<Icon size={14} />
+										</span>
+										<span className="pipeline-copy">
+											<b>{step.label}</b>
+											<small>{step.detail}</small>
+										</span>
+										<span className="pipeline-index">{step.value}</span>
+									</div>
+								);
+							})}
+						</div>
+					</section>
+
 					<section className="search-panel" aria-label="Opportunity search">
 						<div className="search-bar">
 							<div className="search-input-wrap">
 								<Search size={19} />
 								<input
+									ref={searchInputRef}
 									aria-label="Search schools, locations or roles"
 									value={query}
 									onChange={(event) => setQuery(event.target.value)}
@@ -655,7 +921,7 @@ export default function Portal() {
 						<span className="banner-orb orb-two" />
 					</section>
 
-					<section className="leads-section">
+					<section className="leads-section" id="leads">
 						<div className="section-heading">
 							<div>
 								<div className="eyebrow eyebrow-muted">
@@ -925,6 +1191,42 @@ export default function Portal() {
 					>
 						<CircleHelp size={16} />
 					</button>
+				</div>
+				<div className="agent-console">
+					<div className="console-head">
+						<span className="console-orb">
+							<Bot size={18} />
+						</span>
+						<div>
+							<span>PATHWAY COPILOT</span>
+							<b>Plan ready · no auto-send</b>
+						</div>
+						<span className="console-status">Ready</span>
+					</div>
+					<div className="console-stream">
+						<p>
+							<span>01</span> Directory indexed <em>{directoryCount} leads</em>
+						</p>
+						<p>
+							<span>02</span> Evidence gate <em>{greenFlagCount} passed</em>
+						</p>
+						<p>
+							<span>03</span> Human approval <em>required</em>
+						</p>
+					</div>
+					<button
+						type="button"
+						className="console-launch"
+						onClick={() => setCommandOpen(true)}
+					>
+						<span>
+							<Command size={14} /> Ask Pathway
+						</span>
+						<ArrowRight size={14} />
+					</button>
+					<small className="console-note">
+						<ShieldCheck size={10} /> Prototype workflow · human approval required
+					</small>
 				</div>
 				<div className="progress-card">
 					<div className="progress-head">
@@ -1346,6 +1648,12 @@ export default function Portal() {
 					</button>
 				</div>
 			)}
+
+			<CommandPalette
+				open={commandOpen}
+				onClose={() => setCommandOpen(false)}
+				actions={commandActions}
+			/>
 		</main>
 	);
 }
