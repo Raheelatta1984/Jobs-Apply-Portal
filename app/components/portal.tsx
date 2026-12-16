@@ -34,9 +34,19 @@ import {
 	UploadCloud,
 	X,
 } from "lucide-react";
+import { directoryClient } from "../lib/supabase";
 import { schools } from "../lib/schools";
 
 type Lead = (typeof schools)[number];
+type DirectoryEntry = {
+	id: string;
+	name: string;
+	country_code: string;
+	region: string | null;
+	city: string | null;
+	employer_type: string | null;
+	verification_status: string;
+};
 type Profile = {
 	name: string;
 	currentRole: string;
@@ -70,6 +80,15 @@ function careerSearch(name: string) {
 function linkedinSearch(name: string) {
 	return `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(`${name} teacher`)}`;
 }
+function normalizeEmployerName(name: string) {
+	return name
+		.normalize("NFKD")
+		.replace(/\p{Diacritic}/gu, "")
+		.replace(/[’']/g, "")
+		.toLocaleLowerCase()
+		.replace(/[^a-z0-9]+/g, " ")
+		.trim();
+}
 
 function makeDraft(profile: Profile, employer: Lead, role: string) {
 	const name = profile.name.trim() || "[Your name]";
@@ -99,6 +118,12 @@ export default function Portal() {
 	const [saved, setSaved] = useState<string[]>([]);
 	const [applied, setApplied] = useState<string[]>([]);
 	const [profile, setProfile] = useState<Profile>(initialProfile);
+	const [directoryRecords, setDirectoryRecords] = useState<
+		DirectoryEntry[] | null
+	>(null);
+	const [directoryStatus, setDirectoryStatus] = useState<
+		"local" | "connected" | "unavailable"
+	>("local");
 	const [profileOpen, setProfileOpen] = useState(false);
 	const [draftLead, setDraftLead] = useState<Lead | null>(null);
 	const [draftText, setDraftText] = useState("");
@@ -116,30 +141,85 @@ export default function Portal() {
 		} catch {
 			/* Ignore malformed local-only demo state. */
 		}
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- required to hydrate local-only preferences.
 		setSaved(savedIds);
 		setApplied(appliedIds);
 	}, []);
 
+	useEffect(() => {
+		if (!directoryClient) return;
+		let active = true;
+		void (async () => {
+			try {
+				const { data, error } = await directoryClient.rpc(
+					"read_research_employers",
+				);
+				if (!active) return;
+				if (error) {
+					setDirectoryStatus("unavailable");
+					return;
+				}
+				setDirectoryRecords((data ?? []) as DirectoryEntry[]);
+				setDirectoryStatus("connected");
+			} catch {
+				if (active) setDirectoryStatus("unavailable");
+			}
+		})();
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const directoryCount = directoryRecords?.length ?? schools.length;
+	const greenFlagCount =
+		directoryRecords?.filter(
+			(record) => record.verification_status === "green_flag",
+		).length ?? 0;
+	const draftIsGreenFlag =
+		draftLead !== null &&
+		(directoryRecords?.some(
+			(record) =>
+				normalizeEmployerName(record.name) ===
+					normalizeEmployerName(draftLead.name) &&
+				record.verification_status === "green_flag",
+		) ??
+			false);
+
 	const visible = useMemo(() => {
 		const term = query.trim().toLocaleLowerCase();
 		return schools.filter((school) => {
+			const directoryEntry = directoryRecords?.find(
+				(record) =>
+					normalizeEmployerName(record.name) ===
+					normalizeEmployerName(school.name),
+			);
+			const includedInDirectory =
+				directoryRecords === null || Boolean(directoryEntry);
 			const supportsDestination =
 				profile.targetCountry.trim().toLocaleLowerCase() === "new zealand";
 			const matches =
+				includedInDirectory &&
 				supportsDestination &&
 				(!term ||
 					`${school.name} ${school.location} ${school.region} ${school.type}`
 						.toLocaleLowerCase()
 						.includes(term)) &&
 				(regionFilter === "All regions" || school.region === regionFilter);
-			if (activeTab === "Green flags") return false; // No unverified seed record is ever presented as cleared.
+			if (activeTab === "Green flags")
+				return matches && directoryEntry?.verification_status === "green_flag";
 			if (activeTab === "Saved") return matches && saved.includes(school.id);
 			if (activeTab === "Applied")
 				return matches && applied.includes(school.id);
 			return matches;
 		});
-	}, [query, regionFilter, activeTab, saved, applied, profile.targetCountry]);
+	}, [
+		query,
+		regionFilter,
+		activeTab,
+		saved,
+		applied,
+		profile.targetCountry,
+		directoryRecords,
+	]);
 
 	function setIds(key: "saved" | "applied", next: string[]) {
 		if (key === "saved") setSaved(next);
@@ -243,7 +323,7 @@ export default function Portal() {
 						}}
 					>
 						<Search size={17} />
-						Discover roles <span className="nav-count">30</span>
+						Discover roles <span className="nav-count">{directoryCount}</span>
 					</button>
 					<button
 						type="button"
@@ -254,7 +334,8 @@ export default function Portal() {
 						}}
 					>
 						<BadgeCheck size={17} />
-						Green flags <span className="nav-count count-green">0</span>
+						Green flags{" "}
+						<span className="nav-count count-green">{greenFlagCount}</span>
 					</button>
 					<button
 						type="button"
@@ -353,7 +434,7 @@ export default function Portal() {
 					</div>
 					<div className="top-actions">
 						<span className="privacy-pill">
-							<ShieldCheck size={14} /> Private workspace
+							<ShieldCheck size={14} /> Local-only profile
 						</span>
 						<button
 							type="button"
@@ -433,8 +514,18 @@ export default function Portal() {
 						</div>
 						<div className="search-foot">
 							<span>
-								<MapPin size={13} /> {schools.length} school leads <i /> Primary
+								<MapPin size={13} /> {directoryCount} school leads <i /> Primary
 								& secondary
+							</span>
+							<span
+								className={`directory-status directory-${directoryStatus}`}
+								role="status"
+							>
+								{directoryStatus === "connected"
+									? "Supabase directory"
+									: directoryStatus === "unavailable"
+										? "Local data · API unavailable"
+										: "Local sample data"}
 							</span>
 							<span className="search-country">
 								<Globe2 size={13} />{" "}
@@ -482,7 +573,7 @@ export default function Portal() {
 									<Building2 size={16} />
 								</span>
 							</div>
-							<strong>30</strong>
+							<strong>{directoryCount}</strong>
 							<small>Schools to explore</small>
 							<div className="stat-bottom">
 								<span className="stat-line">
@@ -498,7 +589,7 @@ export default function Portal() {
 									<BadgeCheck size={16} />
 								</span>
 							</div>
-							<strong>0</strong>
+							<strong>{greenFlagCount}</strong>
 							<small>Verified & ready to apply</small>
 							<div className="stat-bottom">
 								<span className="status-text">
@@ -579,7 +670,9 @@ export default function Portal() {
 												? "Application tracker"
 												: "Schools worth exploring"}{" "}
 									<span className="heading-count">
-										{activeTab === "All leads" ? "30" : visible.length}
+										{activeTab === "All leads"
+											? directoryCount
+											: visible.length}
 									</span>
 								</h2>
 							</div>
@@ -610,7 +703,9 @@ export default function Portal() {
 									onClick={() => setActiveTab(tab)}
 								>
 									{tab}
-									{tab === "Green flags" && <span className="tab-zero">0</span>}
+									{tab === "Green flags" && (
+										<span className="tab-zero">{greenFlagCount}</span>
+									)}
 									{tab === "Saved" && saved.length > 0 && (
 										<span className="tab-zero">{saved.length}</span>
 									)}
@@ -620,7 +715,7 @@ export default function Portal() {
 								</button>
 							))}
 						</div>
-						{activeTab === "Green flags" ? (
+						{activeTab === "Green flags" && greenFlagCount === 0 ? (
 							<div className="empty-state">
 								<div className="empty-icon">
 									<ShieldCheck size={23} />
@@ -678,94 +773,120 @@ export default function Portal() {
 							</div>
 						) : (
 							<div className="lead-list">
-								{visible.map((school) => (
-									<article className="lead-card" key={school.id}>
-										<div className="school-logo" aria-hidden="true">
-											{school.type === "Primary" ? (
-												<BookOpen size={20} />
-											) : (
-												<GraduationCap size={20} />
-											)}
-										</div>
-										<div className="lead-main">
-											<div className="lead-title-line">
-												<h3>{school.name}</h3>
-												<span className="research-badge">
-													<span />
-													Research lead
-												</span>
+								{visible.map((school) => {
+									const isGreenFlag = directoryRecords?.some(
+										(record) =>
+											normalizeEmployerName(record.name) ===
+												normalizeEmployerName(school.name) &&
+											record.verification_status === "green_flag",
+									);
+									return (
+										<article className="lead-card" key={school.id}>
+											<div className="school-logo" aria-hidden="true">
+												{school.type === "Primary" ? (
+													<BookOpen size={20} />
+												) : (
+													<GraduationCap size={20} />
+												)}
 											</div>
-											<div className="lead-meta">
-												<span>
-													<MapPin size={13} />
-													{school.location}, {school.region}
-												</span>
-												<i />
-												<span>{school.type} school</span>
-												<i />
-												<span>New Zealand</span>
+											<div className="lead-main">
+												<div className="lead-title-line">
+													<h3>{school.name}</h3>
+													<span
+														className={`research-badge ${isGreenFlag ? "verified-badge" : ""}`}
+													>
+														<span />
+														{isGreenFlag ? "Green flag" : "Research lead"}
+													</span>
+												</div>
+												<div className="lead-meta">
+													<span>
+														<MapPin size={13} />
+														{school.location}, {school.region}
+													</span>
+													<i />
+													<span>{school.type} school</span>
+													<i />
+													<span>New Zealand</span>
+												</div>
+												<div className="lead-tags">
+													{school.tags.map((tag) => (
+														<span key={tag}>{tag}</span>
+													))}
+													<span
+														className={
+															isGreenFlag ? "tag-open verified-tag" : "tag-open"
+														}
+													>
+														{isGreenFlag
+															? "Evidence current"
+															: "Role not verified"}
+													</span>
+												</div>
+												<div className="source-note">
+													<ShieldCheck size={12} />
+													{isGreenFlag
+														? "Current job, visa and public-contact evidence checked"
+														: "Employer lead only · confirm details from official sources"}
+												</div>
 											</div>
-											<div className="lead-tags">
-												{school.tags.map((tag) => (
-													<span key={tag}>{tag}</span>
-												))}
-												<span className="tag-open">Role not verified</span>
+											<div className="lead-fit">
+												<span>ROLE MATCH</span>
+												<strong className="fit-pending">Pending</strong>
+												<small className="fit-label">
+													{isGreenFlag ? "Check role fit" : "No live role"}
+												</small>
 											</div>
-											<div className="source-note">
-												<ShieldCheck size={12} /> Employer and location supplied
-												as research leads · verify via official source
-											</div>
-										</div>
-										<div className="lead-fit">
-											<span>ROLE MATCH</span>
-											<strong className="fit-pending">Pending</strong>
-											<small className="fit-label">No live role</small>
-										</div>
-										<div className="lead-actions">
-											<button
-												type="button"
-												className={`save-button ${saved.includes(school.id) ? "is-saved" : ""}`}
-												aria-label={
-													saved.includes(school.id)
-														? "Remove from saved"
-														: "Save school"
-												}
-												onClick={() =>
-													setIds(
-														"saved",
+											<div className="lead-actions">
+												<button
+													type="button"
+													className={`save-button ${saved.includes(school.id) ? "is-saved" : ""}`}
+													aria-label={
 														saved.includes(school.id)
-															? saved.filter((id) => id !== school.id)
-															: [...saved, school.id],
-													)
-												}
-											>
-												<Heart
-													size={17}
-													fill={
-														saved.includes(school.id) ? "currentColor" : "none"
+															? "Remove from saved"
+															: "Save school"
 													}
-												/>
-											</button>
-											<button
-												type="button"
-												className="review-button"
-												onClick={() => {
-													setDraftLead(school);
-													setDraftText(makeDraft(profile, school, role));
-												}}
-											>
-												Review lead <ArrowRight size={14} />
-											</button>
-										</div>
-									</article>
-								))}
+													onClick={() =>
+														setIds(
+															"saved",
+															saved.includes(school.id)
+																? saved.filter((id) => id !== school.id)
+																: [...saved, school.id],
+														)
+													}
+												>
+													<Heart
+														size={17}
+														fill={
+															saved.includes(school.id)
+																? "currentColor"
+																: "none"
+														}
+													/>
+												</button>
+												<button
+													type="button"
+													className="review-button"
+													onClick={() => {
+														setDraftLead(school);
+														setDraftText(makeDraft(profile, school, role));
+													}}
+												>
+													Review lead <ArrowRight size={14} />
+												</button>
+											</div>
+										</article>
+									);
+								})}
 							</div>
 						)}
 						<div className="list-foot">
-							<span>Showing {visible.length} of 30 research leads</span>
 							<span>
-								<ShieldCheck size={13} /> No contacts or vacancies are
-								represented as verified
+								Showing {visible.length} of {directoryCount} research leads
+							</span>
+							<span>
+								<ShieldCheck size={13} /> Green flags require current vacancy,
+								visa and public-contact evidence
 							</span>
 						</div>
 					</section>
@@ -913,8 +1034,8 @@ export default function Portal() {
 					</div>
 				</div>
 				<div className="rail-footer">
-					<ShieldCheck size={13} /> Your research stays yours{" "}
-					<span>Privacy-first by design</span>
+					<ShieldCheck size={13} /> Candidate profile stays local{" "}
+					<span>No CV uploads in this demo</span>
 				</div>
 			</aside>
 
@@ -1094,8 +1215,10 @@ export default function Portal() {
 								</div>
 								<h2 id="draft-title">Review this lead.</h2>
 								<p>
-									{draftLead.name} · {draftLead.location} · vacancy not yet
-									verified
+									{draftLead.name} · {draftLead.location} ·{" "}
+									{draftIsGreenFlag
+										? "green-flag checks passed"
+										: "vacancy not verified"}
 								</p>
 							</div>
 							<button
@@ -1107,14 +1230,24 @@ export default function Portal() {
 								<X size={18} />
 							</button>
 						</div>
-						<div className="verification-alert">
+						<div
+							className={
+								draftIsGreenFlag
+									? "verification-alert verified-alert"
+									: "verification-alert"
+							}
+						>
 							<ShieldCheck size={17} />
 							<div>
-								<b>This is a research lead—not a confirmed opening.</b>
+								<b>
+									{draftIsGreenFlag
+										? "Current green-flag evidence passed."
+										: "This is a research lead—not a confirmed opening."}
+								</b>
 								<span>
-									Check the school’s official vacancy page, current application
-									instructions, teacher registration and visa eligibility before
-									sending personal documents.
+									{draftIsGreenFlag
+										? "Open the school’s official listing and review role requirements, pay, registration and source details before sending personal documents."
+										: "Check the school’s official vacancy page, current application instructions, teacher registration and visa eligibility before sending personal documents."}
 								</span>
 							</div>
 						</div>

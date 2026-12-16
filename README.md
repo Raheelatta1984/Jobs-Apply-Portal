@@ -4,7 +4,7 @@ Pathway is a Next.js (App Router) job-search portal prototype, built for candida
 
 ## What works in the prototype
 
-- Search and filter 30 school research leads, with saved and locally tracked application views.
+- Search and filter 31 school research leads, with saved and locally tracked application views.
 - A candidate profile editor and editable, role-specific application-enquiry draft.
 - Download/copy a draft and manually mark an application as applied. No application is emailed or submitted automatically.
 - A strict green-flag empty state. Seeded schools are research leads only: this repository does not claim that a role is open, an employer is accredited, an international applicant is eligible, remote interviews are offered, or any email address is correct.
@@ -12,7 +12,7 @@ Pathway is a Next.js (App Router) job-search portal prototype, built for candida
 - Responsive dashboard, accessibility affordances, and baseline HTTP security headers.
 - Supabase SQL migration for private profile, employer/evidence/contact/opportunity, CV-version, application, preference, and private resume-storage data.
 
-The current interactive dashboard is a browser-only demo. Its application tracking uses local browser storage; the candidate profile and draft stay in memory. The SQL migration is a production-oriented starting point, but it is **not applied to a Supabase project**, and the interface is not yet wired to Supabase Auth or private storage. Do not upload real CVs or personal data until authentication, server-side access, retention, consent, and operational monitoring are configured.
+The dashboard reads its employer names and green-flag status from a read-only Supabase RPC. The 31 names supplied by the requester are seeded as `research` records; no lead is green-flagged. A public publishable key can only call that limited directory RPC. Saved/applied tracking is still local browser storage, and candidate profile/draft data stays in memory. Supabase Auth, persistent candidate data, CV upload, and email sending are not wired. Do not enter sensitive personal data or upload a real CV until those flows are implemented and reviewed.
 
 ## Run locally
 
@@ -24,11 +24,11 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The dashboard works without environment variables. The current prototype does not make Supabase requests.
+Open http://localhost:3000. The app uses Supabase’s read-only directory RPC when the supplied public URL/key are configured; without them, it falls back to the bundled New Zealand lead list.
 
 ## Supabase schema setup
 
-Review `supabase/migrations/202612160001_create_pathway_portal.sql` and apply it to the explicitly selected Supabase project using the Supabase CLI or SQL editor. The migration creates a non-public `private` schema, user-scoped row-level security policies, a private resume bucket, and a constraint that prevents an employer from being labelled green without the required verification fields. The `private` schema must remain outside the PostgREST exposed-schema list unless there is a deliberate, security-reviewed API design. Never expose a service-role key in client-side code.
+The schema and seed migrations have been applied to the new Supabase project in `ap-southeast-2` (project ref `zyzewxgmykmyfgrnngjb`). Migrations in `supabase/migrations/` create a non-public `private` schema, owner-scoped RLS policies, a private resume bucket, a narrowly scoped read-only public directory RPC, same-employer evidence relationships, and a green-flag check that requires recent vacancy, visa, contact and source evidence. The 31 supplied schools are in the database with `research` status. Keep `private` outside the PostgREST exposed-schema list; the public client must use only `read_research_employers()`. Never expose a service-role key in client-side code.
 
 The migration is additive and version-controlled; it does not silently alter or delete unrelated tables. Apply future schema changes as reviewed migrations. Do not automatically create columns from untrusted user input.
 
@@ -36,7 +36,7 @@ For a production launch, add Supabase Auth (email verification and recovery), se
 
 ## Deploy on Vercel
 
-This repository is a Next.js application (not a Vite app). Import it as a Next.js project in Vercel, keep the root directory at the repository root, use the npm install/build defaults, and set only reviewed environment variables. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` only after the selected project and Auth/RLS integration are ready. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only and do not configure it until required.
+This repository is a Next.js application (not a Vite app). The Vercel connector denied project creation, and its project-read calls are also denied, so the resulting project state cannot be verified and no deployment URL is available. After reconnecting Vercel with project-create/read/deploy access, verify the project list before retrying, then connect this repository as a Next.js project, use the repository root and npm defaults, and set `NEXT_PUBLIC_SUPABASE_URL` plus `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `.env.example`. Keep all service-role keys server-only.
 
 ## Security checks
 

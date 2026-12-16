@@ -81,3 +81,40 @@
 	height: 13px;
 	margin: 0;
 }
+
+.directory-status {
+	font-size: 8px;
+	color: #9aa6a8;
+	white-space: nowrap;
+}
+.directory-connected {
+	color: #3d805f;
+}
+.directory-unavailable {
+	color: #a4783d;
+}
+.verified-badge {
+	color: #287755;
+	border-color: #d7eadc;
+	background: #f0f8f2;
+}
+.verified-badge > span {
+	background: #52936d;
+}
+span.verified-tag {
+	background: #eaf6ee;
+	color: #397e57;
+}
+.verified-alert {
+	border-color: #d7eadc;
+	background: #f1f8f3;
+	color: #3c805e;
+}
+.verified-alert span {
+	color: #668371;
+}
+@media (max-width: 520px) {
+	.search-foot .directory-status {
+		display: none;
+	}
+}
