@@ -1,5 +1,5 @@
-import Portal from "./components/portal";
+import WorkspacePortal from "./components/workspace-portal";
 
 export default function Home() {
-	return <Portal />;
+	return <WorkspacePortal />;
 }

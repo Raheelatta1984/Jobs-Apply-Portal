@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 import "./portal.css";
+import "./workspace.css";
 import { ThemeProvider } from "./components/theme-provider";
 
 export const metadata: Metadata = {
-	title: "Pathway — Agentic job-search workspace",
+	title: "Pathway — International job-search workspace",
 	description:
-		"A thoughtful, evidence-first job-search portal for international talent. Discover, verify, tailor and review every application with care.",
+		"Save your candidate profile and CV, organize international employers and applications, and send individually reviewed outreach.",
 };
 
 export default function RootLayout({
