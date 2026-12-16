@@ -1,20 +1,18 @@
 # Pathway — international job-search workspace
 
-Pathway is a Next.js (App Router) job-search portal prototype, built for candidates comparing international opportunities. The first experience is tailored to the New Zealand school leads supplied by the requester.
+Pathway is a Next.js job-search workspace for candidates who need to reuse profile details, manage company contacts and role links, attach a CV, and prepare individual or batch application emails. The employer directory is candidate-managed: Pathway does not invent companies, scrape personal contact information, or claim a role is open without a recent user check.
 
-## What works in the prototype
+## Candidate workflow
 
-- Search and filter 31 school research leads, with saved and locally tracked application views.
-- A candidate profile editor and editable, role-specific application-enquiry draft.
-- Download/copy a draft and manually mark an application as applied. No application is emailed or submitted automatically.
-- A strict green-flag empty state. Seeded schools are research leads only: this repository does not claim that a role is open, an employer is accredited, an international applicant is eligible, remote interviews are offered, or any email address is correct.
-- Official careers and public LinkedIn job-search links. The app does not scrape LinkedIn, harvest personal contact details, or guess email addresses.
-- Four complete, persisted visual themes — Aurora, Daylight, Atelier and Terminal — with a no-flash boot script and an in-app appearance switcher.
-- Agentic mission-control surface with a transparent discover → verify → tailor → human-review pipeline, plus a keyboard command palette.
-- Responsive dashboard, accessibility affordances, and baseline HTTP security headers.
-- Supabase SQL migration for private profile, employer/evidence/contact/opportunity, CV-version, application, preference, and private resume-storage data.
+- **Save your profile once.** Name, email, phone, address, current/target role, experience, qualifications, salary preference and summary prefill later application messages. In device-only mode the profile and employer list stay in browser storage; with Supabase Auth they sync to the owner’s account.
+- **Attach one or more CVs.** PDF and DOCX files up to 10 MB are stored in IndexedDB on the current device, or in the private `resume-files` Supabase Storage bucket when signed in. A default CV can be selected. Device-only CVs are copied to the signed-in private bucket if the candidate chooses to send one.
+- **Use 249 ISO country and territory options** for current location, multiple destinations, and each company. The industry taxonomy covers education, healthcare, technology, finance, engineering, government, hospitality, logistics, trades and other common sectors.
+- **Manage a private company and role directory.** Record industry, country, postal address, company/careers URLs, a published work email/phone, its source URL, role title, direct job URL, closing date and visa notes. Records are private to the candidate and can be edited or deleted; CSV import supports up to 500 company rows per file.
+- **Send one-to-one emails or a reviewed batch of up to 10.** Each recipient gets a separate personalized email (never a shared CC/BCC). A role must be marked open and checked in the last 7 days; the public work email/source must be checked in the last 90 days. A batch also has a 25-message per account/24-hour server-side cap. Sending requires explicit human confirmation and a configured Resend sender.
+- **Review recent delivery activity.** Outreach status is recorded without storing message bodies or CV contents in the activity log.
+- **Four themes** — Aurora, Daylight, Atelier and Terminal — remain available, alongside responsive layouts and security headers.
 
-The dashboard reads its employer names and green-flag status from a read-only Supabase RPC. The 31 names supplied by the requester are seeded as `research` records; no lead is green-flagged. A public publishable key can only call that limited directory RPC. Saved/applied tracking is still local browser storage, and candidate profile/draft data stays in memory. Supabase Auth, persistent candidate data, CV upload, and email sending are not wired. Do not enter sensitive personal data or upload a real CV until those flows are implemented and reviewed.
+A saved “open” role/contact is a candidate-entered check, not independent verification by Pathway. Always verify the employer, job listing, work authorization, visa pathway and any application instructions on official sources before applying. The initial database contains the supplied New Zealand school research names only; it intentionally does not fabricate addresses, contacts, open vacancies or visa eligibility. Add verified company records yourself or through your own import process.
 
 ## Run locally
 
@@ -26,34 +24,43 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The app uses Supabase’s read-only directory RPC when the supplied public URL/key are configured; without them, it falls back to the bundled New Zealand lead list. For iframe-based preview environments, start with `ALLOW_PREVIEW_FRAME=1 npm run dev`; this relaxes only the frame-ancestor policy for `*.e2b.app`.
+Open http://localhost:3000. Without Supabase settings, profile and company data can be saved in this browser and CV files are stored in its private IndexedDB vault. Cross-device account sync and server email require the configuration below. For Arena’s embedded preview, use `ALLOW_PREVIEW_FRAME=1 npm run dev`; this relaxes only the frame-ancestor policy for `*.e2b.app`.
 
-## Visual system and themes
+## Supabase setup
 
-The portal is driven by CSS custom properties rather than per-component colour literals. `app/globals.css` contains the four theme token sets, application shell, theme switcher and command palette; `app/portal.css` contains the mission-control, search, lead, rail and modal surfaces.
+The connected Supabase project has all checked-in migrations applied through `20261216114946_candidate_workspace_regex_fix.sql`. For another environment, apply the files under `supabase/migrations/` in filename order before using account sync, private CV uploads, company records or outreach. Use the Supabase SQL editor or your normal reviewed migration workflow; do not expose the `private` schema to PostgREST. The candidate-workspace migrations add profile fields, private owner-scoped employer/contact records, CV metadata RPCs, and a rate-limited outreach log. Public RPCs verify `auth.uid()` and are executable only by authenticated users; the browser uses only the publishable key.
 
-- **Aurora** — midnight glass with violet/cyan mesh glows; the default dark environment.
-- **Daylight** — crisp white precision with cobalt and teal.
-- **Atelier** — warm editorial paper, serif display type and terracotta accents.
-- **Terminal** — phosphor-green operator mode with monospace type, scanlines and square geometry.
+Set the public browser values in `.env.local` / Vercel:
 
-A validated theme is applied before first paint, defaults to the visitor’s colour-scheme preference, and is saved in `localStorage`. Use the appearance menu in the top bar, `Ctrl/⌘ + Shift + L` to cycle, or the command palette. `Ctrl/⌘ + K` opens the command palette; arrow keys and Enter navigate and run an action.
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+```
 
-The “agentic” workspace is a transparent workflow preview: it shows the current pipeline state and available next actions, but does not claim autonomous reasoning, scrape sources, send email, or bypass human review.
+Set the Supabase Auth Site URL to the deployed app and add its origin (plus `http://localhost:3000/**` for local work) to the allowed redirect URLs. Signup confirmation redirects to the current site origin, so add each deployment origin that should receive confirmation links. Enable the desired email-confirmation and password-recovery settings. The original migration provisions the private `resume-files` bucket (PDF/DOCX, 10 MB) and user-folder RLS policies. Never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code or a `NEXT_PUBLIC_` variable; this application does not require a service-role key for its normal owner-scoped flows.
 
-## Supabase schema setup
+## Email delivery setup
 
-The schema and seed migrations have been applied to the new Supabase project in `ap-southeast-2` (project ref `zyzewxgmykmyfgrnngjb`). Migrations in `supabase/migrations/` create a non-public `private` schema, owner-scoped RLS policies, a private resume bucket, a narrowly scoped read-only public directory RPC, same-employer evidence relationships, and a green-flag check that requires recent vacancy, visa, contact and source evidence. The 31 supplied schools are in the database with `research` status. Keep `private` outside the PostgREST exposed-schema list; the public client must use only `read_research_employers()`. Never expose a service-role key in client-side code.
+Individual and batch email is disabled until a server-side sender is configured. Create a Resend account, verify the sending domain, and configure these **server-only** variables in `.env.local` or Vercel:
 
-The migration is additive and version-controlled; it does not silently alter or delete unrelated tables. Apply future schema changes as reviewed migrations. Do not automatically create columns from untrusted user input.
+```env
+RESEND_API_KEY=<server-only-resend-api-key>
+RESEND_FROM_EMAIL="Pathway <applications@your-verified-domain.example>"
+```
 
-For a production launch, add Supabase Auth (email verification and recovery), server-side owner-scoped data access, private signed resume downloads, upload type/size and malware checks, rate limits, audit logging, consent/retention controls, and tested backups before accepting personal documents. Use a dedicated project, not an unrelated existing database.
+The API route verifies the Supabase user token, validates all selected company IDs against the authenticated user’s private directory, requires current role/contact checks, reserves the account’s daily send allowance, downloads an optional CV from the private bucket, and sends each message separately through Resend. The API does not accept arbitrary recipient addresses or a service-role key. Configure SPF/DKIM/DMARC, test with your own address, set appropriate Supabase sign-up policies, and review applicable privacy and email laws before sending to real employers.
+
+If the sender is not configured, the UI keeps the email actions disabled and displays the missing setup. No credentials are included in the client bundle.
+
+## Visual themes
+
+The theme tokens and existing visual components live in `app/globals.css` and `app/portal.css`; the focused candidate workflow uses `app/workspace.css`. Aurora is the default, with Daylight, Atelier and Terminal selectable from the top bar. The validated theme is applied before first paint and saved in `localStorage`.
 
 ## Deploy on Vercel
 
-This repository is a Next.js application (not a Vite app). The Vercel connector denied project creation, and its project-read calls are also denied, so the resulting project state cannot be verified and no deployment URL is available. After reconnecting Vercel with project-create/read/deploy access, verify the project list before retrying, then connect this repository as a Next.js project, use the repository root and npm defaults, and set `NEXT_PUBLIC_SUPABASE_URL` plus `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `.env.example`. Keep all service-role keys server-only.
+Connect the repository as a Next.js project using the repository root and npm defaults. Set the Supabase public variables and the server-only Resend variables above. Apply the Supabase migration before enabling account features. Keep all email provider keys and any Supabase service-role key server-only.
 
-## Security checks
+## Checks
 
 ```sh
 npm run typecheck
@@ -63,4 +70,4 @@ npm audit --omit=dev
 npm audit
 ```
 
-The security headers are defense-in-depth, not a guarantee that the application is “attack free.” No penetration test has been performed. Before real users or CV uploads, carry out an independent security review and penetration test, test RLS with multiple authenticated accounts and unauthenticated requests, verify privacy/retention obligations in each target jurisdiction, and add monitored dependency updates and incident response.
+Security headers and owner-scoped functions are defense-in-depth, not a security guarantee. Before accepting real candidate documents or sending at scale, review RLS with multiple authenticated users, upload and retention controls, account recovery, provider quotas, privacy obligations in each destination jurisdiction, backups and incident response. CV file malware scanning is not included in this prototype; do not upload a file you would not send to the selected employer.
